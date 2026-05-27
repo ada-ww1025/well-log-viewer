@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Well Log Viewer</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f8f9fa;
+            color: #1a1a2e;
+            padding: 40px;
+        }
+
+        h1 {
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .subtitle {
+            font-size: 12px;
+            coor: #9ca3af;
+            letter-spacing: 0.05em;
+            margin-bottom: 28px;
+        }
+
+        /* hide the default file input, use a styled label instead */
+        input[type="file"] {
+            display: none;
+        }
+
+        label.upload-btn {
+            display: inline-block;
+            padding: 10px 24px;
+            background: #1a1a2e;
+            color: white;
+            font-family: 'Inter', sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.08 em;
+            text-transform: uppercase;
+            cursor: pointer;
+            margin-bottom: 32px;
+            transition: background 0.2s;
+        }
+
+        label.upload-btn:hover {
+            background: #2d2d5e;
+        }
+
+        /* the outer container for all tracks */
+        #viewer {
+            display: flex;
+            flex-direction: row;
+            background: white;
+            border: 1px solid #e5e7eb;
+            display: inline-flex;
+            ;
+        }
+
+        .track {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            border-right: 1px solid #e5e7eb;
+        }
+
+        .track:last-child {
+            border-right: none;
+        }
+
+        .track-label {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #6b7280;
+            padding: 10px 8px;
+            border-bottom: 1px solid #e5e7eb;
+            width: 100%;
+            text-align: center;
+        }
+
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Well Log Viewer</h1>
+    <p class="subtitle">Volve Field &nbsp;·&nbsp; Well 15/9-19 &nbsp;·&nbsp; North Sea</p>
+
+
+    <label class="upload-btn" for="fileInput">Load Well Data</label>
+    <input type="file" id="fileInput" accept=".json">
+    <div id="viewer"></div>
+
+    <script>
+        const fileInput = document.getElementById("fileInput")
+
+        fileInput.addEventListener("change", function (e) {
+            const file = e.target.files[0]
+            const reader = new FileReader()
+
+            reader.onload = function (event) {
+                const data = JSON.parse(event.target.result)
+                const viewer = document.getElementById("viewer")
+
+                const depthMin = data[0].DEPT
+                const depthMax = data[data.length - 1].DEPT
+
+                function drawTrack(curveKey, color, minVal, maxVal, logScale = false) {
+                    const track = document.createElement("div")
+                    track.className = "track"
+
+                    const label = document.createElement("p")
+                    label.className = 'track-label'
+                    label.textContent = curveKey
+                    track.appendChild(label)
+
+                    const canvas = document.createElement("canvas")
+                    canvas.width = 150
+                    canvas.height = 600
+                    track.appendChild(canvas)
+                    viewer.appendChild(track)
+
+                    const ctx = canvas.getContext("2d")
+
+                    // draw background grid lines
+                    ctx.strokeStyle = "#f3f4f6"
+                    ctx.lineWidth = 1
+                    for (let i = 0; i <= 4; i++) {
+                        const x = (i / 4) * canvas.width
+                        ctx.beginPath()
+                        ctx.moveTo(x, 0)
+                        ctx.lineTo(x, canvas.height)
+                        ctx.stroke()
+                    }
+
+                    // draw the curve
+                    ctx.beginPath()
+                    ctx.strokeStyle = color
+                    ctx.lineWidth = 1
+
+                    data.forEach(function (row, i) {
+                        const val = row[curveKey]
+                        if (val == null || val <= 0) return
+
+                        let x
+                        if (logScale) {
+                            x = ((Math.log10(val) - Math.log10(minVal)) / (Math.log10(maxVal) - Math.log10(minVal))) * canvas.width
+                        } else {
+                            x = ((val - minVal) / (maxVal - minVal)) * canvas.width
+                        }
+
+                        const y = ((row.DEPT - depthMin) / (depthMax - depthMin)) * canvas.height
+                        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)
+                    })
+                    ctx.stroke()
+                }
+
+                // ── Depth axis ─────────────────────────────
+                const depthTrack = document.createElement("div")
+                depthTrack.className = "track"
+
+                const depthLabel = document.createElement("p")
+                depthLabel.className = "track-label"
+                depthLabel.textContent = "DEPT (m)"
+                depthTrack.appendChild(depthLabel)
+
+                const depthCanvas = document.createElement("canvas")
+                depthCanvas.width = 70
+                depthCanvas.height = 600
+                depthTrack.appendChild(depthCanvas)
+                viewer.insertBefore(depthTrack, viewer.firstChild)
+
+                const dCtx = depthCanvas.getContext("2d")
+                dCtx.fillStyle = "#f9fafb"
+                dCtx.fillRect(0, 0, 70, 600)
+
+                // draw a tick + label every 100m
+                dCtx.fillStyle = "#6b7280"
+                dCtx.font = "10px Inter, sans-serif"
+                dCtx.textAlign = "right"
+
+                const tickInterval = 100
+                let d = Math.ceil(depthMin / tickInterval) * tickInterval
+
+                while (d <= depthMax) {
+                    const y = ((d - depthMin) / (depthMax - depthMin)) * 600
+
+                    // tick line
+                    dCtx.strokeStyle = "#e5e7eb"
+                    dCtx.beginPath()
+                    dCtx.moveTo(0, y)
+                    dCtx.lineTo(70, y)
+                    dCtx.stroke()
+
+                    // depth label
+                    dCtx.fillText(d.toFixed(0), 62, y + 4)
+
+                    d += tickInterval
+                }
+
+                drawTrack("GR", "green", 0, 200)
+                drawTrack("RDEP", "blue", 0.1, 200, true)
+                drawTrack("DEN", "orange", 1.5, 3.0)
+                drawTrack("NEU", "red", 0, 100)
+                drawTrack("AC", "purple", 40, 200)
+            }
+
+            reader.readAsText(file)
+        })
+    </script>
+</body>
+
+</html>

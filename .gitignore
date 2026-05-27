@@ -1,0 +1,5 @@
+well_log_data.json
+*.LAS
+*.LAS:Zone.Identifier
+__pycache__/
+.ipynb_checkpoints/
