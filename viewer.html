@@ -214,6 +214,40 @@
                     d += tickInterval
                 }
 
+                function drawLithTrack() {
+                    const track = document.createElement("div")
+                    track.className = "track"
+
+                    const label = document.createElement("p")
+                    label.className = "track-label"
+                    label.textContent = "LITH"
+                    track.appendChild(label)
+
+                    const canvas = document.createElement("canvas")
+                    canvas.width = 30
+                    canvas.height = 600
+                    track.appendChild(canvas)
+                    viewer.insertBefore(track, viewer.children[1])
+
+                    const ctx = canvas.getContext("2d")
+
+                    const colors = {
+                        Sand: "#fbbf24",
+                        Silt: "#d4a373",
+                        Shale: "#94a3b8"
+                    }
+
+                    data.forEach(function (row) {
+                        const y = ((row.DEPT - depthMin) / (depthMax - depthMin)) * canvas.height
+                        const h = canvas.height / data.length + 1
+
+                        ctx.fillStyle = colors[row.LITH] || "#e5e7eb"
+                        ctx.fillRect(0, y, canvas.width, h)
+                    })
+                }
+
+                drawLithTrack()
+
                 drawTrack("GR", "green", 0, 200)
                 drawTrack("RDEP", "blue", 0.1, 200, true)
                 drawTrack("DEN", "orange", 1.5, 3.0)
